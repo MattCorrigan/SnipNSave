@@ -1,13 +1,11 @@
 package com.mattcorrigan.snipnsave
 
-import android.app.Activity
+import android.content.ComponentName
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
-import android.media.projection.MediaProjectionManager
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -51,41 +49,18 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import com.mattcorrigan.snipnsave.model.LlmSession
 import com.mattcorrigan.snipnsave.model.LlmSessionState
 import com.mattcorrigan.snipnsave.model.ModelManager
 import com.mattcorrigan.snipnsave.model.ModelState
 import com.mattcorrigan.snipnsave.model.PreferredBackend
-import com.mattcorrigan.snipnsave.service.ScreenCaptureService
+import com.mattcorrigan.snipnsave.service.ScreenshotAccessibilityService
 import com.mattcorrigan.snipnsave.ui.theme.SnipNSaveTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
 class MainActivity : ComponentActivity() {
-
-    private val requestNotificationPermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { isGranted ->
-        if (isGranted) {
-            launchMediaProjectionRequest()
-        } else {
-            Toast.makeText(this, "Notification permission is required", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    private val mediaProjectionLauncher = registerForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        if (result.resultCode == Activity.RESULT_OK && result.data != null) {
-            startForegroundService(
-                ScreenCaptureService.startIntent(this, result.resultCode, result.data!!)
-            )
-        } else {
-            Toast.makeText(this, "Screen capture permission denied", Toast.LENGTH_SHORT).show()
-        }
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -103,21 +78,30 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun requestPermissionsAndStart() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val permission = android.Manifest.permission.POST_NOTIFICATIONS
-            if (ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED) {
-                launchMediaProjectionRequest()
-            } else {
-                requestNotificationPermissionLauncher.launch(permission)
-            }
-        } else {
-            launchMediaProjectionRequest()
+        if (!Settings.canDrawOverlays(this)) {
+            Toast.makeText(this, "Allow 'Display over other apps' for SnipNSave", Toast.LENGTH_LONG).show()
+            startActivity(
+                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION).apply {
+                    data = android.net.Uri.parse("package:$packageName")
+                }
+            )
+            return
         }
+        if (!isAccessibilityServiceEnabled()) {
+            Toast.makeText(this, "Enable 'SnipNSave' under Accessibility services", Toast.LENGTH_LONG).show()
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            return
+        }
+        Toast.makeText(this, "Background capture is active", Toast.LENGTH_SHORT).show()
     }
 
-    private fun launchMediaProjectionRequest() {
-        val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        mediaProjectionLauncher.launch(manager.createScreenCaptureIntent())
+    private fun isAccessibilityServiceEnabled(): Boolean {
+        val flat = Settings.Secure.getString(
+            contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ) ?: return false
+        val target = ComponentName(this, ScreenshotAccessibilityService::class.java).flattenToString()
+        return flat.split(':').any { it.equals(target, ignoreCase = true) }
     }
 }
 

@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">SnipNSave</string>
+    <string name="accessibility_service_description">Allows SnipNSave to capture screenshots from the notification without a screen recording prompt.</string>
 </resources>
