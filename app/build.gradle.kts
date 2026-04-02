@@ -29,6 +29,10 @@ android {
         jniLibs {
             pickFirsts += "**/*.so"
         }
+        resources {
+            excludes += "META-INF/INDEX.LIST"
+            excludes += "META-INF/io.netty.versions.properties"
+        }
     }
 
     buildTypes {
@@ -60,6 +64,8 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.litert.lm)
     implementation(libs.mediapipe.tasks.text)
+    implementation(libs.ktor.server.core)
+    implementation(libs.ktor.server.cio)
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)

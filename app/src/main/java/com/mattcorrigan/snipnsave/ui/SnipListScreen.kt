@@ -15,12 +15,14 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -31,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import com.mattcorrigan.snipnsave.db.EmbeddingGenerator
 import com.mattcorrigan.snipnsave.db.SnipEntry
 import com.mattcorrigan.snipnsave.db.SnipRepository
+import com.mattcorrigan.snipnsave.service.McpServerService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -47,25 +50,28 @@ fun SnipListScreen(
     var refreshKey by remember { mutableIntStateOf(0) }
     var query by remember { mutableStateOf("") }
     var searchResults by remember { mutableStateOf<List<Pair<SnipEntry, Float>>?>(null) }
+    var searchDurationMs by remember { mutableLongStateOf(-1L) }
+    var mcpRunning by remember { mutableStateOf(McpServerService.isRunning) }
 
     LaunchedEffect(refreshKey) {
-        allSnips = withContext(Dispatchers.IO) {
-            SnipRepository(context).getAll()
-        }
+        allSnips = withContext(Dispatchers.IO) { SnipRepository(context).getAll() }
     }
 
-    // Run similarity search on every query change, debounced 300ms
+    // Live similarity search with 300ms debounce; timing excludes the debounce wait
     LaunchedEffect(query) {
         if (query.isBlank()) {
             searchResults = null
+            searchDurationMs = -1L
             return@LaunchedEffect
         }
-        delay(300) // LaunchedEffect cancels this if query changes before 300ms elapses
+        delay(50)
+        val t0 = System.currentTimeMillis()
         searchResults = withContext(Dispatchers.IO) {
             val embedding = EmbeddingGenerator.generate(context, query) ?: return@withContext null
             SnipRepository(context).findSimilar(embedding)
                 .filter { (_, score) -> score >= SIMILARITY_THRESHOLD }
         }
+        searchDurationMs = System.currentTimeMillis() - t0
     }
 
     Column(
@@ -74,21 +80,45 @@ fun SnipListScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        // ── Header row ──────────────────────────────────────────────────────
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("SnipNSave", style = MaterialTheme.typography.headlineMedium)
-            TextButton(onClick = { refreshKey++ }) {
-                Text("Refresh")
+            TextButton(onClick = { refreshKey++ }) { Text("Refresh") }
+        }
+
+        // ── MCP server toggle ────────────────────────────────────────────────
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column {
+                Text("MCP Server", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    text = if (mcpRunning) "Port ${McpServerService.PORT}  •  adb forward tcp:${McpServerService.PORT} tcp:${McpServerService.PORT}"
+                           else "Off",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
+            Switch(
+                checked = mcpRunning,
+                onCheckedChange = { on ->
+                    if (on) McpServerService.start(context) else McpServerService.stop(context)
+                    mcpRunning = on
+                },
+            )
         }
 
         Button(onClick = onStartCapture, modifier = Modifier.fillMaxWidth()) {
             Text("Start Background Capture")
         }
 
+        // ── Search bar ───────────────────────────────────────────────────────
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
@@ -98,10 +128,20 @@ fun SnipListScreen(
             singleLine = true,
         )
 
+        if (query.isNotBlank() && searchDurationMs >= 0) {
+            Text(
+                text = "${searchDurationMs}ms",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 4.dp),
+            )
+        }
+
+        // ── Results ──────────────────────────────────────────────────────────
         val isSearching = query.isNotBlank()
         val displayItems: List<Pair<SnipEntry, Float?>> = when {
             isSearching && searchResults != null -> searchResults!!.map { (e, s) -> e to s }
-            isSearching -> emptyList() // still computing
+            isSearching -> emptyList()
             else -> allSnips.map { it to null }
         }
 
