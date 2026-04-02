@@ -2,8 +2,10 @@ package com.mattcorrigan.snipnsave
 
 import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Toast
@@ -49,6 +51,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import com.mattcorrigan.snipnsave.model.LlmSession
 import com.mattcorrigan.snipnsave.model.LlmSessionState
 import com.mattcorrigan.snipnsave.model.ModelManager
@@ -61,6 +64,10 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 class MainActivity : ComponentActivity() {
+
+    private val requestNotificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* notification permission result — no action needed, proceed regardless */ }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -78,6 +85,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun requestPermissionsAndStart() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, android.Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestNotificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
         if (!Settings.canDrawOverlays(this)) {
             Toast.makeText(this, "Allow 'Display over other apps' for SnipNSave", Toast.LENGTH_LONG).show()
             startActivity(
