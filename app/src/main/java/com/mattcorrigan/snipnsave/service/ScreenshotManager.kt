@@ -3,13 +3,14 @@ package com.mattcorrigan.snipnsave.service
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
+import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import java.io.IOException
 
 object ScreenshotManager {
 
-    fun saveToMediaStore(context: Context, bitmap: Bitmap) {
+    fun saveToMediaStore(context: Context, bitmap: Bitmap): Uri? {
         val filename = "Screenshot_${System.currentTimeMillis()}.png"
         val contentValues = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, filename)
@@ -22,9 +23,9 @@ object ScreenshotManager {
 
         val resolver = context.contentResolver
         val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, contentValues)
-            ?: return
+            ?: return null
 
-        try {
+        return try {
             resolver.openOutputStream(uri)?.use { stream ->
                 bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
             }
@@ -33,8 +34,10 @@ object ScreenshotManager {
                 contentValues.put(MediaStore.Images.Media.IS_PENDING, 0)
                 resolver.update(uri, contentValues, null, null)
             }
+            uri
         } catch (e: IOException) {
             resolver.delete(uri, null, null)
+            null
         }
     }
 }

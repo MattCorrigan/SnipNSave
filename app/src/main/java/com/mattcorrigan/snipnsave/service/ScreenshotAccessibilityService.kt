@@ -164,8 +164,8 @@ class ScreenshotAccessibilityService : AccessibilityService() {
             val cropped = Bitmap.createBitmap(full, left, top, right - left, bottom - top)
             full.recycle()
             capturedBitmap = null
-            ScreenshotManager.saveToMediaStore(applicationContext, cropped)
-            ImageAnalyser(applicationContext).analyse(cropped) // takes ownership, recycles when done
+            val uri = ScreenshotManager.saveToMediaStore(applicationContext, cropped)
+            ImageAnalyser(applicationContext).analyse(cropped, uri)
         }
         removeOverlay()
         bubbleView?.visibility = View.VISIBLE
@@ -175,8 +175,8 @@ class ScreenshotAccessibilityService : AccessibilityService() {
         val full = capturedBitmap
         if (full != null) {
             capturedBitmap = null
-            ScreenshotManager.saveToMediaStore(applicationContext, full)
-            ImageAnalyser(applicationContext).analyse(full) // takes ownership, recycles when done
+            val uri = ScreenshotManager.saveToMediaStore(applicationContext, full)
+            ImageAnalyser(applicationContext).analyse(full, uri)
         }
         removeOverlay()
         bubbleView?.visibility = View.VISIBLE

@@ -4,8 +4,11 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.graphics.Bitmap
+import android.net.Uri
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import com.mattcorrigan.snipnsave.db.SnipEntry
+import com.mattcorrigan.snipnsave.db.SnipRepository
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Content
 import com.google.ai.edge.litertlm.Contents
@@ -20,6 +23,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.UUID
 
 /**
  * Runs one-shot image analysis against the first available on-device model.
@@ -31,10 +35,10 @@ class ImageAnalyser(private val context: Context) {
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val notificationManager = context.getSystemService(NotificationManager::class.java)
 
-    fun analyse(bitmap: Bitmap) {
+    fun analyse(bitmap: Bitmap, imageUri: Uri?) {
         scope.launch {
             try {
-                analyseInternal(bitmap)
+                analyseInternal(bitmap, imageUri)
             } catch (e: Exception) {
                 Log.e(TAG, "Analysis failed", e)
                 notificationManager.cancel(NOTIFICATION_ID)
@@ -44,7 +48,7 @@ class ImageAnalyser(private val context: Context) {
         }
     }
 
-    private suspend fun analyseInternal(bitmap: Bitmap) {
+    private suspend fun analyseInternal(bitmap: Bitmap, imageUri: Uri?) {
         val modelFile = findModel() ?: run {
             Log.w(TAG, "No .litertlm model found — skipping analysis")
             return
@@ -94,6 +98,14 @@ class ImageAnalyser(private val context: Context) {
 
             val description = result.toString().trim()
             Log.i(TAG, "Snip description:\n$description")
+
+            val entry = SnipEntry(
+                id = UUID.randomUUID().toString(),
+                caption = description,
+                imageUri = imageUri?.toString() ?: "",
+            )
+            SnipRepository(context).insert(entry)
+
             postNotification("Analysis complete", ongoing = false)
 
         } finally {
