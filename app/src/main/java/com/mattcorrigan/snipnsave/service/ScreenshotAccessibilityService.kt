@@ -22,6 +22,8 @@ class ScreenshotAccessibilityService : AccessibilityService() {
     private var windowManager: WindowManager? = null
     private var bubbleView: ImageButton? = null
     private var bubbleParams: WindowManager.LayoutParams? = null
+    private var overlayView: SelectionOverlayView? = null
+    private var capturedBitmap: Bitmap? = null
 
     override fun onServiceConnected() {
         instance = this
@@ -37,15 +39,22 @@ class ScreenshotAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         instance = null
         removeBubble()
+        removeOverlay()
+        capturedBitmap?.recycle()
+        capturedBitmap = null
         super.onDestroy()
     }
+
+    // region Bubble
 
     private fun showBubble() {
         windowManager = getSystemService(WindowManager::class.java)
 
+        val sizePx = (resources.displayMetrics.density * BUBBLE_SIZE_DP).toInt()
+
         val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            sizePx,
+            sizePx,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
@@ -58,6 +67,7 @@ class ScreenshotAccessibilityService : AccessibilityService() {
         val button = ImageButton(this).apply {
             setImageResource(R.drawable.ic_launcher_foreground)
             setBackgroundResource(R.drawable.ic_launcher_background)
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
             contentDescription = "Capture screenshot"
         }
         button.setOnTouchListener(
@@ -74,6 +84,10 @@ class ScreenshotAccessibilityService : AccessibilityService() {
         bubbleView = null
         bubbleParams = null
     }
+
+    // endregion
+
+    // region Capture
 
     fun capture() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
@@ -96,10 +110,11 @@ class ScreenshotAccessibilityService : AccessibilityService() {
                         ?.copy(Bitmap.Config.ARGB_8888, false)
                     hardwareBuffer.close()
                     if (bitmap != null) {
-                        ScreenshotManager.saveToMediaStore(applicationContext, bitmap)
-                        bitmap.recycle()
+                        capturedBitmap = bitmap
+                        showSelectionOverlay()
+                    } else {
+                        bubbleView?.visibility = View.VISIBLE
                     }
-                    bubbleView?.visibility = View.VISIBLE
                 }
 
                 override fun onFailure(errorCode: Int) {
@@ -114,10 +129,78 @@ class ScreenshotAccessibilityService : AccessibilityService() {
         )
     }
 
+    // endregion
+
+    // region Selection overlay
+
+    private fun showSelectionOverlay() {
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            }
+        }
+
+        val overlay = SelectionOverlayView(this).apply {
+            onSelectionComplete = { left, top, right, bottom -> onSelectionMade(left, top, right, bottom) }
+            onSelectionCancelled = { onSelectionCancelled() }
+            onFullScreenCapture = { onFullScreenCaptureSelected() }
+        }
+
+        windowManager?.addView(overlay, params)
+        overlayView = overlay
+    }
+
+    private fun onSelectionMade(left: Int, top: Int, right: Int, bottom: Int) {
+        val full = capturedBitmap
+        if (full != null) {
+            val cropped = Bitmap.createBitmap(full, left, top, right - left, bottom - top)
+            ScreenshotManager.saveToMediaStore(applicationContext, cropped)
+            cropped.recycle()
+            full.recycle()
+            capturedBitmap = null
+        }
+        removeOverlay()
+        bubbleView?.visibility = View.VISIBLE
+    }
+
+    private fun onFullScreenCaptureSelected() {
+        val full = capturedBitmap
+        if (full != null) {
+            ScreenshotManager.saveToMediaStore(applicationContext, full)
+            full.recycle()
+            capturedBitmap = null
+        }
+        removeOverlay()
+        bubbleView?.visibility = View.VISIBLE
+    }
+
+    private fun onSelectionCancelled() {
+        capturedBitmap?.recycle()
+        capturedBitmap = null
+        removeOverlay()
+        bubbleView?.visibility = View.VISIBLE
+    }
+
+    private fun removeOverlay() {
+        overlayView?.let { windowManager?.removeView(it) }
+        overlayView = null
+    }
+
+    // endregion
+
     companion object {
         var instance: ScreenshotAccessibilityService? = null
             private set
 
+        private const val BUBBLE_SIZE_DP = 48f
         private const val CAPTURE_DELAY_MS = 200L
     }
 }
