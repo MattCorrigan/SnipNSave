@@ -7,6 +7,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import com.mattcorrigan.snipnsave.db.EmbeddingGenerator
 import com.mattcorrigan.snipnsave.db.SnipEntry
 import com.mattcorrigan.snipnsave.db.SnipRepository
 import com.google.ai.edge.litertlm.Backend
@@ -99,10 +100,14 @@ class ImageAnalyser(private val context: Context) {
             val description = result.toString().trim()
             Log.i(TAG, "Snip description:\n$description")
 
+            val embedding = EmbeddingGenerator.generate(context, description)
+            Log.i(TAG, "Embedding generated: ${embedding?.size ?: 0} dims")
+
             val entry = SnipEntry(
                 id = UUID.randomUUID().toString(),
                 caption = description,
                 imageUri = imageUri?.toString() ?: "",
+                embedding = embedding,
             )
             SnipRepository(context).insert(entry)
 

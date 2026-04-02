@@ -6,6 +6,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -33,7 +34,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @Composable
-fun SnipCard(entry: SnipEntry) {
+fun SnipCard(entry: SnipEntry, similarityScore: Float? = null) {
     val context = LocalContext.current
     var thumbnail by remember(entry.imageUri) { mutableStateOf<ImageBitmap?>(null) }
 
@@ -75,11 +76,19 @@ fun SnipCard(entry: SnipEntry) {
                 )
             }
 
-            Text(
-                text = entry.caption,
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.weight(1f),
-            )
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (similarityScore != null) {
+                    Text(
+                        text = "${(similarityScore * 100).toInt()}% match",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                Text(
+                    text = entry.caption,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
         }
     }
 }

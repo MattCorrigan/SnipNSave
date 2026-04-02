@@ -13,7 +13,8 @@ class SnipDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, 
                 $COL_ID         TEXT PRIMARY KEY,
                 $COL_CAPTION    TEXT NOT NULL,
                 $COL_IMAGE_URI  TEXT NOT NULL,
-                $COL_CREATED_AT INTEGER NOT NULL
+                $COL_CREATED_AT INTEGER NOT NULL,
+                $COL_EMBEDDING  TEXT
             )
             """.trimIndent()
         )
@@ -26,11 +27,12 @@ class SnipDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, 
 
     companion object {
         const val DB_NAME = "snipnsave.db"
-        const val DB_VERSION = 1
+        const val DB_VERSION = 2
         const val TABLE_SNIPS = "snips"
         const val COL_ID = "id"
         const val COL_CAPTION = "caption"
         const val COL_IMAGE_URI = "image_uri"
         const val COL_CREATED_AT = "created_at"
+        const val COL_EMBEDDING = "embedding"
     }
 }
